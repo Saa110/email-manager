@@ -1,0 +1,64 @@
+{% extends "inbox/base.html" %}
+{% block title %}Accounts · MailHub{% endblock %}
+{% block content %}
+<div class="page">
+  <h1>Email accounts</h1>
+  <p class="muted">MailHub reads each account's inbox over IMAP in read-only mode. It never deletes, moves or marks anything on your mail server.</p>
+
+  {% if accounts %}
+  <table class="table">
+    <thead><tr><th>Account</th><th>Server</th><th>Last sync</th><th></th></tr></thead>
+    <tbody>
+    {% for a in accounts %}
+      <tr class="{% if not a.enabled %}disabled{% endif %}">
+        <td><i class="dot" style="background:{{ a.color }}"></i><strong>{{ a.name }}</strong><br><span class="muted">{{ a.email }}</span></td>
+        <td class="muted">{{ a.imap_host }}:{{ a.imap_port }}</td>
+        <td>
+          {% if a.last_synced %}{{ a.last_synced|timesince }} ago{% else %}<span class="muted">never</span>{% endif %}
+          {% if a.last_error %}<div class="error-text">⚠ {{ a.last_error|truncatechars:160 }}</div>{% endif %}
+        </td>
+        <td class="row-actions">
+          <form method="post" action="{% url 'account_action' a.id %}">{% csrf_token %}
+            <input type="hidden" name="action" value="toggle">
+            <button class="btn">{% if a.enabled %}Pause{% else %}Resume{% endif %}</button></form>
+          <form method="post" action="{% url 'account_action' a.id %}" onsubmit="return confirm('Remove {{ a.email|escapejs }}? Its downloaded emails are deleted from MailHub (not from your mail server).')">{% csrf_token %}
+            <input type="hidden" name="action" value="delete">
+            <button class="btn btn-danger">Remove</button></form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <div class="card">
+    <h2>Add an account</h2>
+    <form method="post" class="form" autocomplete="off">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="flash flash-error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="grid-2">
+        {% for field in form %}
+          <label class="field {% if field.name == 'imap_port' or field.name == 'color' %}field-sm{% endif %}">
+            <span>{{ field.label }}</span>
+            {{ field }}
+            {% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}
+            {% for e in field.errors %}<small class="error-text">{{ e }}</small>{% endfor %}
+          </label>
+        {% endfor %}
+      </div>
+      <button class="btn btn-primary">Test connection &amp; add</button>
+    </form>
+
+    <details class="help">
+      <summary>How do I get an app password?</summary>
+      <ul>
+        <li><strong>Gmail:</strong> turn on 2-Step Verification, then create one at myaccount.google.com → Security → App passwords. IMAP is on by default.</li>
+        <li><strong>Outlook / Hotmail:</strong> account.microsoft.com → Security → Advanced security options → App passwords (needs 2-step verification). Some Microsoft 365 work accounts block IMAP passwords entirely.</li>
+        <li><strong>Yahoo:</strong> Account info → Account security → Generate app password.</li>
+        <li><strong>iCloud:</strong> appleid.apple.com → Sign-In and Security → App-Specific Passwords. Use your @icloud.com address.</li>
+        <li><strong>Others:</strong> fill in the IMAP server from your provider's help pages (port 993, SSL).</li>
+      </ul>
+    </details>
+  </div>
+</div>
+{% endblock %}

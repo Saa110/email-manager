@@ -1,0 +1,115 @@
+{% load static mailhub %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}MailHub{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'inbox/app.css' %}">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="logo">✉</span> MailHub
+    </div>
+
+    <form method="post" action="{% url 'job' 'sync' %}" class="sync-form">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button class="btn btn-primary btn-block" {% if job.running %}disabled{% endif %}>
+        {% if job.running %}<span class="spinner"></span> Working…{% else %}↻ Sync &amp; sort{% endif %}
+      </button>
+    </form>
+    <div class="job-status {% if job.error %}is-error{% endif %}" id="job-status" data-running="{{ job.running|yesno:'1,0' }}">
+      {{ job.message }}{% if job.error %}: {{ job.error }}{% endif %}
+      {% if nav_pending and not job.running %}<div class="muted">{{ nav_pending }} waiting for Claude</div>{% endif %}
+    </div>
+
+    <nav>
+      <div class="nav-heading">Mailboxes</div>
+      <a class="nav-item {% if request.resolver_match.url_name == 'inbox' and box == 'inbox' and not current_account and not current_label %}active{% endif %}" href="{% url 'inbox' %}">
+        <span>📥 Primary</span>
+      </a>
+      <a class="nav-item {% if box == 'promotions' %}active{% endif %}" href="{% url 'inbox' %}?box=promotions">
+        <span>🏷 Promotions</span>{% if nav_promotions %}<span class="count">{{ nav_promotions }}</span>{% endif %}
+      </a>
+      <a class="nav-item {% if box == 'unread' %}active{% endif %}" href="{% url 'inbox' %}?box=unread">
+        <span>● Unread</span>{% if nav_unread %}<span class="count">{{ nav_unread }}</span>{% endif %}
+      </a>
+      <a class="nav-item {% if box == 'spam' %}active{% endif %}" href="{% url 'inbox' %}?box=spam">
+        <span>🛡 Spam</span>{% if nav_spam %}<span class="count">{{ nav_spam }}</span>{% endif %}
+      </a>
+
+      <div class="nav-heading">Accounts</div>
+      {% for a in nav_accounts %}
+        <a class="nav-item {% if current_account.id == a.id and box != 'spam' %}active{% endif %}" href="{% url 'inbox' %}?account={{ a.id }}" title="{{ a.email }}">
+          <span><i class="dot" style="background:{{ a.color }}"></i>{{ a.name }}{% if a.last_error %} ⚠{% endif %}</span>
+          {% if a.unread %}<span class="count">{{ a.unread }}</span>{% endif %}
+        </a>
+      {% empty %}
+        <a class="nav-item muted" href="{% url 'accounts' %}">+ Add an account</a>
+      {% endfor %}
+
+      <div class="nav-heading">AI labels</div>
+      {% for f in nav_filters %}
+        <a class="nav-item {% if current_label.id == f.id %}active{% endif %}" href="{% url 'inbox' %}?label={{ f.id }}" title="{{ f.description }}">
+          <span><i class="dot" style="background:{{ f.color }}"></i>{{ f.name }}</span>
+          {% if f.unread %}<span class="count">{{ f.unread }}</span>{% endif %}
+        </a>
+      {% empty %}
+        <a class="nav-item muted" href="{% url 'filters' %}">+ Create a filter</a>
+      {% endfor %}
+    </nav>
+
+    <div class="sidebar-footer">
+      <a class="nav-item {% if request.resolver_match.url_name == 'accounts' %}active{% endif %}" href="{% url 'accounts' %}">⚙ Accounts</a>
+      <a class="nav-item {% if request.resolver_match.url_name == 'filters' %}active{% endif %}" href="{% url 'filters' %}">✦ AI filters</a>
+      <a class="nav-item {% if request.resolver_match.url_name == 'usage' %}active{% endif %}" href="{% url 'usage' %}">
+        <span>📊 Claude usage</span><span class="count" title="Tokens used today">{{ nav_tokens_today|tokens }}</span>
+      </a>
+    </div>
+  </aside>
+
+  <main class="main">
+    {% if messages %}
+      <div class="flashes">
+        {% for m in messages %}<div class="flash flash-{{ m.tags }}">{{ m }}</div>{% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<script>
+  // Keep the page fresh: show background-job progress, and reload when new mail
+  // arrives or Claude finishes sorting (but never while you're typing).
+  (function () {
+    const el = document.getElementById("job-status");
+    const loadedRunning = el && el.dataset.running === "1";
+    let version = null, wasRunning = loadedRunning;
+    const typing = () => {
+      const a = document.activeElement;
+      return a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && a.type !== "checkbox";
+    };
+    const tick = async () => {
+      let delay = 30000;
+      try {
+        const s = await (await fetch("{% url 'job_status' %}", {cache: "no-store"})).json();
+        if (el && (s.running || wasRunning)) el.textContent = s.message + (s.error ? ": " + s.error : "");
+        if (s.running) delay = 2000;
+        if (version === null) version = s.version;
+        // Reload once a sync has finished and something actually changed.
+        if (!s.running && (s.version !== version || loadedRunning) && !typing() && !document.hidden) {
+          location.reload();
+          return;
+        }
+        if (!s.running && wasRunning && el) el.textContent = s.message + (s.error ? ": " + s.error : "");
+        wasRunning = s.running;
+      } catch (e) {}
+      setTimeout(tick, delay);
+    };
+    tick();
+  })();
+</script>
+</body>
+</html>

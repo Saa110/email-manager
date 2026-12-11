@@ -1,0 +1,96 @@
+{% extends "inbox/base.html" %}
+{% block title %}AI filters · MailHub{% endblock %}
+{% block content %}
+<div class="page">
+  <h1>AI filters</h1>
+  <p class="muted">Describe a filter in plain English. Claude reads each new email and adds every label whose description matches. Spam detection is always on.</p>
+
+  <div class="toolbar">
+    <form method="post" action="{% url 'job' 'reclassify' %}">{% csrf_token %}
+      <input type="hidden" name="next" value="{% url 'filters' %}">
+      <button class="btn" {% if job.running %}disabled{% endif %} title="Run the last 30 days of mail through Claude again with your current filters">↻ Re-sort recent mail</button>
+    </form>
+    <form method="post" action="{% url 'job' 'classify' %}">{% csrf_token %}
+      <input type="hidden" name="next" value="{% url 'filters' %}">
+      <button class="btn" {% if job.running %}disabled{% endif %}>✦ Sort waiting emails</button>
+    </form>
+  </div>
+
+  {% if filters %}
+  <table class="table">
+    <thead><tr><th>Label</th><th>Claude applies it when…</th><th>Emails</th><th></th></tr></thead>
+    <tbody>
+    {% for f in filters %}
+      <tr class="{% if not f.enabled %}disabled{% endif %}">
+        <td><span class="chip" style="--c:{{ f.color }}">{{ f.name }}</span></td>
+        <td>{{ f.description }}</td>
+        <td><a href="{% url 'inbox' %}?label={{ f.id }}">{{ f.messages.count }}</a></td>
+        <td class="row-actions">
+          <a class="btn" href="?edit={{ f.id }}">Edit</a>
+          <form method="post" action="{% url 'filter_action' f.id %}">{% csrf_token %}
+            <input type="hidden" name="action" value="toggle">
+            <button class="btn">{% if f.enabled %}Pause{% else %}Resume{% endif %}</button></form>
+          <form method="post" action="{% url 'filter_action' f.id %}" onsubmit="return confirm('Delete this filter?')">{% csrf_token %}
+            <input type="hidden" name="action" value="delete">
+            <button class="btn btn-danger">Delete</button></form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if rules %}
+  <h2>Sender rules</h2>
+  <p class="muted">Created when you move an email with “all mail from this sender” ticked. These always win over Claude.</p>
+  <table class="table">
+    <thead><tr><th>Sender</th><th>Always goes to</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rules %}
+      <tr><td>{{ r.address }}</td><td>{{ r.get_category_display }}</td>
+        <td class="row-actions"><form method="post" action="{% url 'rule_delete' r.id %}">{% csrf_token %}<button class="btn btn-danger">Remove</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <div class="cards-2">
+    <div class="card">
+      <h2>{% if edit %}Edit “{{ edit.name }}”{% else %}New filter{% endif %}</h2>
+      <form method="post" class="form" action="{% url 'filters' %}{% if edit %}?edit={{ edit.id }}{% endif %}">
+        {% csrf_token %}
+        {% for field in form %}
+          <label class="field {% if field.name == 'color' %}field-sm{% endif %}">
+            <span>{{ field.label }}</span>{{ field }}
+            {% for e in field.errors %}<small class="error-text">{{ e }}</small>{% endfor %}
+          </label>
+        {% endfor %}
+        <button class="btn btn-primary">Save filter</button>
+        {% if edit %}<a class="btn" href="{% url 'filters' %}">Cancel</a>{% endif %}
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>✦ Let Claude write filters</h2>
+      <p class="muted">Describe what you want in your own words, or leave it empty and Claude will suggest filters based on your recent mail.</p>
+      <form method="post" action="{% url 'filter_suggest' %}" class="form" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Claude is thinking…'">
+        {% csrf_token %}
+        <textarea name="idea" rows="2" placeholder="e.g. separate my bank and bill stuff, and anything from my kids' school">{{ idea }}</textarea>
+        <button class="btn btn-primary">Suggest filters</button>
+      </form>
+
+      {% for s in suggestions %}
+        <div class="suggestion">
+          <div><strong>{{ s.name }}</strong></div>
+          <div>{{ s.description }}</div>
+          <div class="muted">{{ s.why }}</div>
+          <form method="post" action="{% url 'filter_accept' %}">{% csrf_token %}
+            <input type="hidden" name="index" value="{{ forloop.counter0 }}">
+            <button class="btn">+ Add this filter</button>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

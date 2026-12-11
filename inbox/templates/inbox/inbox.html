@@ -1,0 +1,111 @@
+{% extends "inbox/base.html" %}
+{% block title %}{{ title }} · MailHub{% endblock %}
+{% block content %}
+<div class="mail">
+  <section class="list-pane">
+    <header class="pane-header">
+      <h1>{{ title }}</h1>
+      <form method="get" class="search">
+        {% if box != 'inbox' %}<input type="hidden" name="box" value="{{ box }}">{% endif %}
+        {% if current_account %}<input type="hidden" name="account" value="{{ current_account.id }}">{% endif %}
+        {% if current_label %}<input type="hidden" name="label" value="{{ current_label.id }}">{% endif %}
+        <input type="search" name="q" value="{{ query }}" placeholder="Search mail…">
+      </form>
+    </header>
+
+    {% if current_label %}<p class="pane-note">✦ {{ current_label.description }}</p>{% endif %}
+    {% if box == 'spam' %}<p class="pane-note">🛡 Scams and phishing flagged by Claude or by you. Nothing is deleted or moved on your mail server.</p>{% endif %}
+    {% if box == 'promotions' %}<p class="pane-note">🏷 Marketing, newsletters, job alerts and other bulk mail. Move anything you care about to Primary and tick “all mail from this sender”.</p>{% endif %}
+
+    <ul class="msg-list">
+      {% for m in page %}
+        <li>
+          <a class="msg {% if not m.is_read %}unread{% endif %} {% if selected.id == m.id %}selected{% endif %}"
+             href="?{% if base_qs %}{{ base_qs }}&{% endif %}m={{ m.id }}{% if page.number > 1 %}&page={{ page.number }}{% endif %}">
+            <div class="msg-top">
+              <span class="msg-from"><i class="dot" style="background:{{ m.account.color }}" title="{{ m.account.email }}"></i>{{ m.sender|default:"(unknown)" }}</span>
+              <time>{{ m.date|date:"M j" }}</time>
+            </div>
+            <div class="msg-subject">{{ m.subject|default:"(no subject)" }}</div>
+            <div class="msg-snippet">{{ m.snippet }}</div>
+            <div class="chips">
+              {% if m.spam %}<span class="chip chip-spam">Spam</span>{% elif m.category == 'promotions' and box != 'promotions' %}<span class="chip chip-muted">Promotions</span>{% endif %}
+              {% for l in m.labels.all %}<span class="chip" style="--c:{{ l.color }}">{{ l.name }}</span>{% endfor %}
+              {% if m.ai_status == 'pending' %}<span class="chip chip-muted">Waiting for Claude</span>{% elif m.ai_status == 'error' %}<span class="chip chip-muted">AI error</span>{% endif %}
+            </div>
+          </a>
+        </li>
+      {% empty %}
+        <li class="empty">
+          {% if not nav_accounts %}No accounts yet. <a href="{% url 'accounts' %}">Add your first email account →</a>
+          {% elif query %}No emails match “{{ query }}”.
+          {% else %}Nothing here.{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+
+    {% if page.has_other_pages %}
+      <nav class="pager">
+        {% if page.has_previous %}<a class="btn" href="?{% if base_qs %}{{ base_qs }}&{% endif %}page={{ page.previous_page_number }}">← Newer</a>{% endif %}
+        <span class="muted">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}<a class="btn" href="?{% if base_qs %}{{ base_qs }}&{% endif %}page={{ page.next_page_number }}">Older →</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+
+  <section class="reader-pane">
+    {% if selected %}
+      <header class="reader-header">
+        <div class="reader-actions">
+          <form method="post" action="{% url 'message_action' selected.id %}" class="move-form">{% csrf_token %}
+            <input type="hidden" name="action" value="move"><input type="hidden" name="next" value="?{{ base_qs }}">
+            <span class="muted">Move to</span>
+            {% if selected.category != 'primary' and selected.category %}<button class="btn" name="category" value="primary">📥 Primary</button>{% endif %}
+            {% if selected.category != 'promotions' %}<button class="btn" name="category" value="promotions">🏷 Promotions</button>{% endif %}
+            {% if selected.category != 'spam' %}<button class="btn btn-danger" name="category" value="spam">🛡 Spam</button>{% endif %}
+            <label class="muted check"><input type="checkbox" name="whole_sender" value="1" checked> all mail from this sender</label>
+          </form>
+          <form method="post" action="{% url 'message_action' selected.id %}">{% csrf_token %}
+            <input type="hidden" name="action" value="unread"><input type="hidden" name="next" value="?{{ base_qs }}">
+            <button class="btn">Mark unread</button></form>
+          <form method="post" action="{% url 'message_action' selected.id %}">{% csrf_token %}
+            <input type="hidden" name="action" value="reclassify"><input type="hidden" name="next" value="?{{ full_qs }}">
+            <button class="btn" title="Forget your choice for this email and ask Claude again">✦ Re-sort</button></form>
+        </div>
+        <h2>{{ selected.subject|default:"(no subject)" }}</h2>
+        <div class="reader-meta">
+          <div><strong>{{ selected.from_name|default:selected.from_addr }}</strong> <span class="muted">&lt;{{ selected.from_addr }}&gt;</span></div>
+          <div class="muted">To {{ selected.to|default:selected.account.email }} · via <i class="dot" style="background:{{ selected.account.color }}"></i>{{ selected.account.name }} · {{ selected.date|date:"D, M j Y, H:i" }}</div>
+        </div>
+
+        {% if selected.ai_status == 'done' or selected.user_category %}
+          <div class="ai-box {% if selected.spam %}ai-spam{% endif %}">
+            <span class="ai-tag">✦ {{ selected.get_category_display|default:"Primary" }}</span>
+            {% if selected.user_category %}<span class="muted">(you chose this)</span>{% else %}<span class="muted">({{ selected.confidence_pct }}% sure)</span>{% endif %}
+            {{ selected.ai_reason }}
+            <div class="chips">{% for l in selected.labels.all %}<span class="chip" style="--c:{{ l.color }}">{{ l.name }}</span>{% endfor %}</div>
+          </div>
+        {% elif selected.ai_status == 'error' %}
+          <div class="ai-box"><span class="ai-tag">✦ Claude</span> Couldn't sort this email: {{ selected.ai_error|truncatechars:200 }}</div>
+        {% endif %}
+
+        {% if selected.attachments %}<div class="muted attachments">📎 {{ selected.attachments|join:", " }}</div>{% endif %}
+
+        {% if selected.html_body %}
+          <div class="image-toggle muted">
+            {% if request.GET.images == '1' %}Remote images shown.
+            {% else %}Remote images are blocked to stop tracking. <a href="?{{ full_qs }}&images=1">Load images</a>{% endif %}
+          </div>
+        {% endif %}
+      </header>
+      <iframe class="reader-body"
+              src="{% url 'message_body' selected.id %}{% if request.GET.images == '1' %}?images=1{% endif %}"
+              sandbox="allow-popups allow-popups-to-escape-sandbox"
+              referrerpolicy="no-referrer"
+              title="Email content"></iframe>
+    {% else %}
+      <div class="reader-empty">Select an email to read it.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

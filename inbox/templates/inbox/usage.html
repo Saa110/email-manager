@@ -1,0 +1,66 @@
+{% extends "inbox/base.html" %}
+{% load mailhub %}
+{% block title %}Claude usage · MailHub{% endblock %}
+{% block content %}
+<div class="page">
+  <h1>Claude usage</h1>
+  <p class="muted">Every call MailHub makes to Claude, with the token counts the <code>claude</code> CLI reports.
+    On your subscription nothing is billed per token: these calls count toward your plan's usage limits.
+    “API equivalent” is what the same calls would cost on the paid API, a handy yardstick.</p>
+
+  <div class="stats">
+    {% for name, t in periods %}
+      <div class="card stat">
+        <div class="muted">{{ name }}</div>
+        <div class="stat-value">{{ t.total|tokens }} <small class="muted">tokens</small></div>
+        <div class="muted">{{ t.calls }} call{{ t.calls|pluralize }} · {{ t.emails }} email{{ t.emails|pluralize }}{% if t.errors %} · <span class="error-text" style="display:inline">{{ t.errors }} failed</span>{% endif %}</div>
+        <div class="muted">{{ t.input|tokens }} in · {{ t.output|tokens }} out · ${{ t.cost|floatformat:2 }} API equivalent</div>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if breakdown %}
+  <h2>Last 30 days by task</h2>
+  <table class="table">
+    <thead><tr><th>Task</th><th>Model</th><th>Calls</th><th>Emails</th><th>Tokens in</th><th>Tokens out</th><th>Per email</th><th>API equivalent</th></tr></thead>
+    <tbody>
+    {% for b in breakdown %}
+      <tr><td>{{ b.purpose }}</td><td>{{ b.model }}</td><td>{{ b.calls }}</td><td>{{ b.emails|default:"–" }}</td>
+        <td>{{ b.input|tokens }}</td><td>{{ b.output|tokens }}</td><td>{% if b.per_email %}{{ b.per_email|tokens }}{% else %}–{% endif %}</td><td>${{ b.cost|floatformat:3 }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if days %}
+  <h2>Per day (last 14 days)</h2>
+  <table class="table">
+    <thead><tr><th>Day</th><th>Calls</th><th>Emails</th><th>Tokens</th><th>API equivalent</th></tr></thead>
+    <tbody>
+    {% for d in days %}
+      <tr><td>{{ d.day|date:"D, M j" }}</td><td>{{ d.calls }}</td><td>{{ d.emails }}</td><td>{{ d.total|tokens }}</td><td>${{ d.cost|floatformat:3 }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <h2>Recent calls</h2>
+  {% if recent %}
+  <table class="table">
+    <thead><tr><th>When</th><th>Task</th><th>Model</th><th>Emails</th><th>In</th><th>Out</th><th>Time</th><th>API equivalent</th></tr></thead>
+    <tbody>
+    {% for u in recent %}
+      <tr class="{% if not u.ok %}is-failed{% endif %}">
+        <td>{{ u.created|date:"M j, H:i" }}</td><td>{{ u.get_purpose_display }}</td><td>{{ u.model }}</td><td>{{ u.emails|default:"–" }}</td>
+        <td title="{{ u.input_tokens }} new + {{ u.cache_write_tokens }} cache write + {{ u.cache_read_tokens }} cache read">{{ u.input_tokens|add:u.cache_write_tokens|add:u.cache_read_tokens|tokens }}</td>
+        <td>{{ u.output_tokens|tokens }}</td><td>{{ u.duration_ms|floatformat:0 }} ms</td><td>${{ u.api_cost_usd|floatformat:4 }}</td>
+      </tr>
+      {% if not u.ok %}<tr class="is-failed"><td colspan="8" class="error-text">⚠ {{ u.error|truncatechars:200 }}</td></tr>{% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">No Claude calls recorded yet. Usage is logged from now on; earlier calls weren't recorded.</p>
+  {% endif %}
+</div>
+{% endblock %}
