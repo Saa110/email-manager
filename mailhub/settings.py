@@ -1,6 +1,7 @@
 """Django settings for MailHub, a local, single-user email manager.
 
-Runs on your own machine only. Mail passwords live in the macOS Keychain,
+Runs on your own machine only. Mail passwords live in your system's password
+store (macOS Keychain, Windows Credential Manager, or the Linux Secret Service),
 never in the database or in this file.
 """
 
@@ -86,7 +87,7 @@ MESSAGE_STORAGE = "django.contrib.messages.storage.session.SessionStorage"
 
 # --- MailHub settings -------------------------------------------------------
 
-# Keychain service name that holds the IMAP app passwords.
+# Name the IMAP app passwords are stored under in the system password store.
 MAILHUB_KEYRING_SERVICE = "mailhub-imap"
 
 # How many of the newest messages to pull from each inbox on first sync.

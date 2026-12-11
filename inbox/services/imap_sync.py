@@ -51,7 +51,7 @@ def guess_imap_host(address: str) -> str:
 def connect(account: Account, password: str | None = None) -> imaplib.IMAP4:
     password = password or account.get_password()
     if not password:
-        raise RuntimeError("No password stored in Keychain for this account; re-add it.")
+        raise RuntimeError("No password stored for this account in the system password store; re-add it.")
     conn = imaplib.IMAP4_SSL(account.imap_host, account.imap_port, timeout=60)
     conn.login(account.username, password)
     return conn

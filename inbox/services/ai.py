@@ -6,8 +6,10 @@ contain prompt-injection attempts), so Claude can only ever return JSON here:
 it cannot run commands, read files or browse.
 """
 
+import hashlib
 import json
 import logging
+import shutil
 import subprocess
 
 from django.conf import settings
@@ -21,6 +23,28 @@ log = logging.getLogger(__name__)
 
 class ClaudeError(RuntimeError):
     pass
+
+
+def _claude_bin() -> str:
+    """Full path to the CLI. Using shutil.which also finds Windows wrappers such as
+    claude.cmd (npm installs), which subprocess would not find by name alone."""
+    found = shutil.which(settings.MAILHUB_CLAUDE_BIN)
+    if not found:
+        raise ClaudeError(
+            "The `claude` CLI was not found. Install Claude Code and log in, "
+            "or set MAILHUB_CLAUDE_BIN to its full path."
+        )
+    return found
+
+
+def _prompt_file(sandbox, system_prompt: str) -> str:
+    """Write the system prompt to a file: long multi-line arguments get mangled when
+    passed through Windows .cmd wrappers, files don't."""
+    digest = hashlib.sha256(system_prompt.encode()).hexdigest()[:12]
+    path = sandbox / f"system-prompt-{digest}.txt"
+    if not path.exists():
+        path.write_text(system_prompt, encoding="utf-8")
+    return str(path)
 
 
 def _log_usage(out: dict | None, purpose: str, emails: int, model: str, error: str = "") -> None:
@@ -58,7 +82,7 @@ def run_claude(
     sandbox = settings.DATA_DIR / "claude-sandbox"  # empty cwd: no CLAUDE.md, no project files
     sandbox.mkdir(exist_ok=True)
     cmd = [
-        settings.MAILHUB_CLAUDE_BIN,
+        _claude_bin(),
         "-p",
         "--tools", "",
         "--strict-mcp-config",
@@ -67,8 +91,8 @@ def run_claude(
         "--no-session-persistence",
         "--model", model,
         "--output-format", "json",
-        "--system-prompt", system_prompt,
-        "--json-schema", json.dumps(schema),
+        "--system-prompt-file", _prompt_file(sandbox, system_prompt),
+        "--json-schema", json.dumps(schema),  # single line: safe on every platform
     ]
     try:
         proc = subprocess.run(
@@ -76,14 +100,13 @@ def run_claude(
             input=user_input,
             capture_output=True,
             text=True,
+            encoding="utf-8",  # Windows would otherwise use its legacy code page
+            errors="replace",
             cwd=sandbox,
             timeout=settings.MAILHUB_AI_TIMEOUT,
         )
     except FileNotFoundError as exc:
-        raise ClaudeError(
-            "The `claude` CLI was not found. Install Claude Code and log in, "
-            "or set MAILHUB_CLAUDE_BIN."
-        ) from exc
+        raise ClaudeError(f"Could not start the `claude` CLI: {exc}") from exc
     except subprocess.TimeoutExpired as exc:
         msg = f"Claude timed out after {settings.MAILHUB_AI_TIMEOUT}s"
         _log_usage(None, purpose, emails, model, msg)

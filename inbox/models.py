@@ -3,7 +3,7 @@ from django.db import models
 
 
 class Account(models.Model):
-    """One IMAP mailbox. The password is stored in the macOS Keychain."""
+    """One IMAP mailbox. The password lives in the OS password store (via `keyring`)."""
 
     name = models.CharField(max_length=80, help_text="Display name, e.g. Work")
     email = models.EmailField(unique=True)
@@ -25,7 +25,7 @@ class Account(models.Model):
     def __str__(self):
         return f"{self.name} <{self.email}>"
 
-    # Keychain helpers --------------------------------------------------------
+    # Password-store helpers (macOS Keychain / Windows Credential Manager / Secret Service)
     def set_password(self, password: str) -> None:
         import keyring
 

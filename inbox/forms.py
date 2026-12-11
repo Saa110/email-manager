@@ -8,7 +8,7 @@ class AccountForm(forms.ModelForm):
     password = forms.CharField(
         widget=forms.PasswordInput(render_value=False),
         help_text="An app password (Gmail, Outlook, Yahoo and iCloud need one). "
-        "Stored in your macOS Keychain, not in MailHub's database.",
+        "Stored in your system's password store (macOS Keychain or Windows Credential Manager), not in MailHub's database.",
     )
     imap_host = forms.CharField(required=False, help_text="Leave blank to auto-detect")
     username = forms.CharField(required=False, help_text="Leave blank to use the email address")

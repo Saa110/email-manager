@@ -15,7 +15,9 @@ The AI runs on your **Claude subscription** through the `claude` CLI from Claude
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/) and Claude Code, installed and logged in (run `claude` once).
+Works on macOS, Windows and Linux. You need [uv](https://docs.astral.sh/uv/) and [Claude Code](https://claude.com/claude-code), installed and logged in (run `claude` once). On Windows, prefer Claude Code's native installer; an `npm` install also works.
+
+**macOS / Linux**
 
 ```bash
 uv venv --python 3.13 .venv
@@ -23,6 +25,17 @@ uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py runserver 127.0.0.1:8000
 ```
+
+**Windows (PowerShell)**
+
+```powershell
+uv venv --python 3.13 .venv
+uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+.venv\Scripts\python manage.py migrate
+.venv\Scripts\python manage.py runserver 127.0.0.1:8000
+```
+
+In the commands below, Windows users replace `.venv/bin/python` with `.venv\Scripts\python`.
 
 Then open http://127.0.0.1:8000:
 
@@ -45,7 +58,7 @@ Every Claude call is logged with its model, token counts, duration and the equiv
 ## Safety
 
 - **Read-only.** MailHub opens each inbox read-only. It never deletes, moves or marks anything on your mail server. Folders and labels exist only inside MailHub.
-- **Passwords** are kept in the macOS Keychain under the service name `mailhub-imap`, not in the database.
+- **Passwords** are kept in your system's password store under the name `mailhub-imap`, never in the database. That's the Keychain on macOS, Credential Manager on Windows (Control Panel → Credential Manager → Windows Credentials) and the Secret Service (GNOME Keyring/KWallet) on Linux. A Linux server with no desktop has no password store, so it would need a different `keyring` backend.
 - **Claude has no tools.** Every call runs `claude -p --tools ""` with no MCP servers, settings, hooks or saved session, from an empty folder. If an email tries to trick Claude with injected instructions, the worst it can do is mislabel that one email. It can't run commands or read your files.
 - **Email HTML** is cleaned with `nh3`, served with a strict Content-Security-Policy, and shown in a sandboxed iframe. Remote images, which senders use as tracking pixels, are blocked until you click **Load images**.
 - The server only answers on `127.0.0.1`, and there is no login. Don't expose it to a network.
@@ -69,3 +82,7 @@ Every Claude call is logged with its model, token counts, duration and the equiv
 - `inbox/models.py` → `AIUsage`: one row per Claude call
 - `inbox/services/jobs.py`: background sync/sort thread for the UI
 - `inbox/management/commands/mailhub_worker.py`: timed sync
+
+## Using more than one computer
+
+Each computer has its own `data/` folder (database and downloaded mail) and its own stored passwords. On a new machine, add your accounts again; MailHub then downloads and sorts the mail there.
